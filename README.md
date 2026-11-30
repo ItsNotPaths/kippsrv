@@ -201,3 +201,7 @@ Both binaries are static, so they run on any x86_64 Linux, glibc or musl.
 
 Maintainers cut a release with `./build.sh --public --version vX.Y.Z`, which
 starts the release workflow through the `gh` CLI.
+
+## License
+
+GPLv3, in `LICENSE`.
