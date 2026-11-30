@@ -7,6 +7,7 @@ import "core:strings"
 
 // Stamped by `build.sh --version <tag>`.
 VERSION :: #config(VERSION, "dev")
+NOTICES :: #load("../build/NOTICES-kippsrv", string)  // build.sh writes it
 
 @(private = "file")
 USAGE :: `usage: kippsrv [command]
@@ -17,7 +18,8 @@ USAGE :: `usage: kippsrv [command]
                     source files in ~/.local/share/kippsrv/sources.d
   --uninstall       remove every file of kippsrv: both binaries, the shipped source
                     files, yours in ~/.config/kippsrv, and the socket and state file
-  readme            print the README
+  --readme          print the README
+  --license         print kippsrv's license, and those of what it has built in
   howto             print the HOWTO
   howto <word>...   print the parts of the HOWTO about those words
   --version         the version this binary was built as
@@ -39,8 +41,11 @@ command :: proc(arguments: []string) -> int {
 	case "--version":
 		fmt.println(VERSION)
 		return 0
-	case "readme":
+	case "--readme":
 		fmt.print(README)
+		return 0
+	case "--license":
+		fmt.print(NOTICES)
 		return 0
 	case "howto":
 		if len(arguments) == 1 {

@@ -54,6 +54,14 @@ jobs:
       - name: Build basu
         run: ./download-deps.sh
 
+      # The static binaries build musl in; --license prints its COPYRIGHT, at this Alpine's musl.
+      - name: musl's copyright
+        run: |
+          version=$(apk info -e -v musl | sed 's/^musl-\([0-9.]*\)-.*/\1/')
+          wget -qO /tmp/musl-COPYRIGHT "https://git.musl-libc.org/cgit/musl/plain/COPYRIGHT?h=v$version"
+          grep -q "musl as a whole is licensed under the following standard MIT license" /tmp/musl-COPYRIGHT
+          echo "MUSL_COPYRIGHT=/tmp/musl-COPYRIGHT" >> "$GITHUB_ENV"
+
       - name: Check
         run: dbus-run-session -- ./build.sh test
 

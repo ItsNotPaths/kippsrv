@@ -40,6 +40,34 @@ while [ $# -gt 0 ]; do
 	esac
 done
 
+# build/NOTICES-kippsrv and -kippbus, what --license prints: the license and source, then each built-in
+# library's. A -static link builds musl in, whose COPYRIGHT the release names in $MUSL_COPYRIGHT.
+notices() {
+	case " ${LDFLAGS:-} " in
+		*" -static "*) [ -n "${MUSL_COPYRIGHT:-}" ] || { echo "error: a -static build needs MUSL_COPYRIGHT" >&2; exit 1; } ;;
+	esac
+	for binary in kippsrv kippbus; do
+		{
+			printf '%s: free software under the GNU General Public License, version 3, whose text is at the end.\n' "$binary"
+			printf 'The source is at https://github.com/ItsNotPaths/kippsrv at the release tag this binary came from.\n'
+			printf '\nBuilt in, each under its own license:\n'
+			if [ "$binary" = kippsrv ]; then
+				printf '\n== Lua, under the MIT License ==\n\n'
+				cat "$(odin root)/vendor/lua/LICENSE"
+			else
+				printf '\n== basu, under the GNU Lesser General Public License, version 2.1 ==\n\n'
+				cat vendor/basu/LICENSE.LGPL2.1
+			fi
+			if [ -n "${MUSL_COPYRIGHT:-}" ]; then
+				printf '\n== musl, under the MIT License ==\n\n'
+				cat "$MUSL_COPYRIGHT"
+			fi
+			printf '\n== GNU General Public License, version 3 ==\n\n'
+			cat LICENSE
+		} >"$out/NOTICES-$binary"
+	done
+}
+
 # kippbus links basu statically: vendor/basu/build holds libbasu.a and nothing
 # else to link against. LDFLAGS goes to both links; a release sets -static.
 build() {
@@ -48,6 +76,7 @@ build() {
 		exit 1
 	fi
 	mkdir -p "$out"
+	notices
 	odin build src -out:"$out/kippsrv" ${version:+-define:VERSION="$version"} ${LDFLAGS:+-extra-linker-flags:"$LDFLAGS"}
 	odin build bus -out:"$out/kippbus" -extra-linker-flags:"-L$PWD/$basu ${LDFLAGS:-}"
 }

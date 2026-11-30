@@ -25,9 +25,20 @@ Handlers :: struct {
 	on_line:    proc(line: string),            // one line of stdin
 }
 
+NOTICES :: #load("../build/NOTICES-kippbus", string)  // build.sh writes it
+README :: #load("../README.md", string)
+
 main :: proc() {
 	callback_context = context
 	if len(os.args) < 2 do usage()
+	if len(os.args) == 2 && os.args[1] == "--license" {
+		fmt.print(NOTICES)
+		os.exit(0)
+	}
+	if len(os.args) == 2 && os.args[1] == "--readme" {
+		fmt.print(README)
+		os.exit(0)
+	}
 
 	arguments := os.args[2:]
 	handlers: Handlers
@@ -44,7 +55,7 @@ main :: proc() {
 
 @(private = "file")
 usage :: proc() -> ! {
-	fmt.eprintln("usage: kippbus match [--system] [--names <namespace> [--each <call>]] <rule>... | tray [<name>] | notify [<name>]")
+	fmt.eprintln("usage: kippbus match [--system] [--names <namespace> [--each <call>]] <rule>... | tray [<name>] | notify [<name>] | --license | --readme")
 	os.exit(2)
 }
 
