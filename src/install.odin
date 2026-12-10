@@ -63,7 +63,7 @@ install :: proc() -> int {
 }
 
 // Every file of kippsrv it can find: both binaries, the source files, the
-// user's own source files, and the socket and state file. That includes a
+// user's own source files, the portal file, and the socket and state file. That includes a
 // system install under each of XDG_DATA_DIRS, which needs the rights to
 // remove it.
 uninstall :: proc() -> int {
@@ -81,6 +81,7 @@ uninstall :: proc() -> int {
 		if !strings.has_suffix(folder, "/share") do continue
 		prefix := strings.trim_suffix(folder, "/share")
 		append(&paths, fmt.tprintf("%s/kippsrv", folder))
+		append(&paths, fmt.tprintf("%s/xdg-desktop-portal/portals/kippbus.portal", folder))
 		append(&paths, fmt.tprintf("%s/bin/kippsrv", prefix), fmt.tprintf("%s/bin/kippbus", prefix))
 	}
 

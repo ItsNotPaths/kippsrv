@@ -92,7 +92,8 @@ if [ "$public" = 0 ]; then
 			# PREFIX= (empty) is valid: a release stages a bare prefix tree.
 			target="${DESTDIR:-}${PREFIX-/usr/local}"
 			install -Dm755 -t "$target/bin" "$out/kippsrv" "$out/kippbus"
-			install -Dm644 -t "$target/share/kippsrv/sources.d" sources.d/*.lua ;;
+			install -Dm644 -t "$target/share/kippsrv/sources.d" sources.d/*.lua
+			install -Dm644 -t "$target/share/xdg-desktop-portal/portals" kippbus.portal ;;
 	esac
 	exit 0
 fi
