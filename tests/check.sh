@@ -226,6 +226,11 @@ EOF2
          retains = \"tray/*\", takes = \"tray/request\" }" > "$SOURCES/tray-snw.lua"
 	adapter notify-fdo.lua "source { name = \"notify\", exec = \"kippbus notify $NOTIFY\",
          retains = \"notif/*\", takes = \"notif/request\" }" > "$SOURCES/notify-fdo.lua"
+	CHOOSER=org.kippsrv.CheckChooser.p$$
+	adapter filechooser-fdo.lua "source { name = \"filechooser\", exec = \"kippbus filechooser $CHOOSER\",
+         retains = \"filechooser/kippbus/*\",
+         takes = { \"filechooser/path\", \"filechooser/answer\", \"filechooser/cancel\" } }" \
+		> "$SOURCES/filechooser-fdo.lua"
 
 	# A name already on the bus at start is called with --each, and one that
 	# leaves takes its fact with it.
@@ -329,6 +334,190 @@ EOF2
 	else
 		echo "FAIL  the closed notification is still a fact"
 		FAILS=$((FAILS + 1))
+	fi
+
+	# The file chooser. A call becomes facts and an ask; kipp lines answer it.
+	PORTAL=/org/freedesktop/portal/desktop
+	{ printf 'connect	watch\nsubscribe	filechooser/ask\n'; sleep 30; } 2>/dev/null |
+		socat -t1 - UNIX-CONNECT:"$SOCK" > "$B/asks" 2>/dev/null &
+	SERVERS="$SERVERS $!"
+	sleep 0.2
+
+	passed() { echo "ok    $1"; }
+	failed() { echo "FAIL  $1"; FAILS=$((FAILS + 1)); }
+
+	# $1 is OpenFile or SaveFile. The handle's last part and the title are
+	# both $2, so title=$2 finds its fact. $3 is the a{sv}, $4 the parent.
+	choose() {
+		gdbus call --session --timeout 10 --dest "$CHOOSER" --object-path "$PORTAL" \
+			--method "org.freedesktop.impl.portal.FileChooser.$1" "$PORTAL/request/check/$2" \
+			"'app'" "${4:-''}" "'$2'" "$3" > "$B/reply.$2" 2>&1 &
+	}
+	topic_of() {
+		grep -E "^retain	filechooser/kippbus/[0-9]+-[0-9]+	.*title=$1$" "$STATE" | cut -f2
+	}
+	fact_of() {
+		grep "^retain	$1	" "$STATE" | cut -f3-
+	}
+	# gdbus prints only when the reply comes.
+	reply_of() {
+		attempt=0
+		while [ ! -s "$B/reply.$1" ] && [ "$attempt" -lt 30 ]; do
+			sleep 0.1
+			attempt=$((attempt + 1))
+		done
+		cat "$B/reply.$1"
+	}
+	# An ay holding text and its NUL. gdbus's b'...' is not used: some
+	# builds corrupt it.
+	bytes_of() {
+		printf '[byte %s 0x00]' "$(printf '%s' "$1" | od -An -tx1 -v | sed 's/[0-9a-f][0-9a-f]/0x&,/g' | tr -d '\n')"
+	}
+	gone() {
+		! grep -qE "	$1(/|	|$)" "$STATE"
+	}
+	CANCELLED='(uint32 1, @a{sv} {})'
+	FAILED='(uint32 2, @a{sv} {})'
+
+	# Two at once, answered in reverse order, their paths interleaved.
+	choose SaveFile save "{'current_name': <'a b.txt'>, 'current_folder': <$(bytes_of /tmp/x)>,
+		'filters': <[('Text', [(uint32 0, '*.txt'), (uint32 1, 'text/plain')]), ('All', [(uint32 0, '*')])]>,
+		'current_filter': <('All', [(uint32 0, '*')])>}" "'wayland:abc'"
+	choose OpenFile open "{'multiple': <true>}" "'x11:12'"
+	sleep 0.6
+	save=$(topic_of save)
+	open=$(topic_of open)
+	pid=$(pgrep -f "^kippbus filechooser $CHOOSER")
+	if [ "${save%-*}" = "filechooser/kippbus/$pid" ] && [ "${open%-*}" = "filechooser/kippbus/$pid" ] &&
+	   [ "$save" != "$open" ] &&
+	   [ "$(fact_of "$save")" = "kind=save	filter=1	name=a b.txt	folder=/tmp/x	parent=abc	title=save" ] &&
+	   [ "$(fact_of "$save/filter/0")" = "name=Text	globs=*.txt	mimes=text/plain" ] &&
+	   [ "$(fact_of "$save/filter/1")" = "name=All	globs=*" ] &&
+	   [ "$(fact_of "$open")" = "kind=open	multiple=1	title=open" ] &&
+	   grep -qx "publish	filechooser/ask	topic=$save" "$B/asks" &&
+	   grep -qx "publish	filechooser/ask	topic=$open" "$B/asks"; then
+		passed "a SaveFile and an OpenFile become facts under <pid>-<count>, and asks"
+	else
+		failed "the chooser facts are wrong ($save: $(fact_of "$save"); $open: $(fact_of "$open"))"
+	fi
+
+	ask "publish	filechooser/path	topic=$open	path=/tmp/100%/é
+publish	filechooser/path	topic=$save	path=/tmp/x/a b.txt
+publish	filechooser/path	topic=$open	path=/tmp/y
+publish	filechooser/answer	topic=$open	paths=2
+publish	filechooser/answer	topic=$save	paths=1
+" >/dev/null
+	got_open=$(reply_of open)
+	got_save=$(reply_of save)
+	sleep 0.4
+	if [ "$got_open" = "(uint32 0, {'uris': <['file:///tmp/100%25/%C3%A9', 'file:///tmp/y']>})" ] &&
+	   [ "$got_save" = "(uint32 0, {'uris': <['file:///tmp/x/a%20b.txt']>})" ] &&
+	   gone "$save" && gone "$open"; then
+		passed "each answer replies with only its own paths as URIs, and its facts go"
+	else
+		failed "the answers crossed or stayed ($got_open; $got_save)"
+	fi
+
+	ask "publish	filechooser/answer	topic=$save	paths=1
+publish	filechooser/answer	topic=filechooser/kippbus/0-0	paths=1
+" >/dev/null
+	sleep 0.2
+	if [ "$(grep -c 'a filechooser request was dropped: topic= names no live request' "$B/err")" = 2 ]; then
+		passed "an answer for a finished or never issued request is refused"
+	else
+		failed "an answer for a request that is not live was not refused"
+	fi
+
+	choose OpenFile cancel "{'directory': <true>}"
+	sleep 0.4
+	cancel=$(topic_of cancel)
+	kind=$(fact_of "$cancel")
+	ask "publish	filechooser/cancel	topic=$cancel
+" >/dev/null
+	got=$(reply_of cancel)
+	sleep 0.4
+	if [ "$kind" = "kind=open-folder	title=cancel" ] && [ "$got" = "$CANCELLED" ] && gone "$cancel"; then
+		passed "a cancel replies 1 and drops the facts"
+	else
+		failed "the cancel went wrong ($kind; $got)"
+	fi
+
+	choose OpenFile close "@a{sv} {}"
+	sleep 0.4
+	close=$(topic_of close)
+	kind=$(fact_of "$close")
+	closed=$(gdbus call --session --dest "$CHOOSER" --object-path "$PORTAL/request/check/close" \
+		--method org.freedesktop.impl.portal.Request.Close 2>&1)
+	got=$(reply_of close)
+	sleep 0.4
+	if [ "$kind" = "kind=open	title=close" ] && [ "$closed" = "()" ] && [ "$got" = "$CANCELLED" ] &&
+	   gone "$close"; then
+		passed "no options leaves only kind, and Close() cancels"
+	else
+		failed "Close() went wrong ($kind; $closed; $got)"
+	fi
+
+	# Hostile options: each is left out, never mangled.
+	globs=$(count=0; while [ "$count" -lt 200 ]; do printf "(uint32 0, '*.e%03d'), " "$count"; count=$((count + 1)); done)
+	small=$(count=0; while [ "$count" -lt 70 ]; do printf ", ('F%d', [(uint32 0, '*.f')])" "$count"; count=$((count + 1)); done)
+	choose OpenFile wrong "{'multiple': <'yes'>, 'directory': <uint32 1>, 'filters': <'x'>, 'current_filter': <[1]>,
+		'current_name': <5>, 'current_folder': <'/tmp'>, 'current_file': <$(bytes_of /tmp/f)>}"
+	choose OpenFile control "{'current_folder': <[byte 0x2f, 0x01, 0x00]>}"
+	choose SaveFile unterminated "{'current_folder': <[byte 0x2f, 0x74]>}"
+	choose SaveFile file "{'current_name': <'ignored'>, 'current_file': <$(bytes_of /srv/doc.txt)>}"
+	choose OpenFile long "{'filters': <[('Big', [(uint32 0, '*.a b'), ${globs}(uint32 1, 'image/png')])$small]>}"
+	sleep 0.6
+	long=$(topic_of long)
+	big=$(fact_of "$long/filter/0")
+	if [ "$(fact_of "$(topic_of wrong)")" = "kind=open	title=wrong" ] &&
+	   [ "$(fact_of "$(topic_of control)")" = "kind=open	title=control" ] &&
+	   [ "$(fact_of "$(topic_of unterminated)")" = "kind=save	title=unterminated" ] &&
+	   [ "$(fact_of "$(topic_of file)")" = "kind=save	name=doc.txt	folder=/srv	title=file" ]; then
+		passed "wrong option types and bad byte paths are left out"
+	else
+		failed "a hostile option reached a fact"
+	fi
+	length=$(grep "^retain	$long/filter/0	" "$STATE" | awk '{ print length($0) }')
+	if [ -n "$length" ] && [ "$length" -le 1023 ] && printf '%s' "$big" | grep -q '^name=Big	globs=\*\.e000 \*\.e001 ' &&
+	   ! printf '%s' "$big" | grep -q 'a b' && [ -n "$(fact_of "$long/filter/63")" ] &&
+	   [ -z "$(fact_of "$long/filter/64")" ]; then
+		passed "a filter longer than a line drops what does not fit, and filters stop at 64"
+	else
+		failed "the long filter list is wrong ($length bytes)"
+	fi
+	for name in wrong control unterminated file long; do
+		ask "publish	filechooser/cancel	topic=$(topic_of "$name")
+" >/dev/null
+	done
+
+	choose OpenFile mismatch "@a{sv} {}"
+	choose OpenFile relative "@a{sv} {}"
+	choose OpenFile overflow "@a{sv} {}"
+	sleep 0.4
+	mismatch=$(topic_of mismatch)
+	relative=$(topic_of relative)
+	overflow=$(topic_of overflow)
+	ask "publish	filechooser/path	topic=$mismatch	path=/a
+publish	filechooser/answer	topic=$mismatch	paths=2
+publish	filechooser/path	topic=$relative	path=rel/x
+publish	filechooser/answer	topic=$relative	paths=1
+" >/dev/null
+	# In parts, so no pipe on the way fills and drops a line.
+	{ printf 'connect	check\n'
+	  for part in 0 1 2 3 4; do
+		  awk -v topic="$overflow" -v part="$part" 'BEGIN {
+			  for (count = 0; count < 820; count++)
+				  printf "publish\tfilechooser/path\ttopic=%s\tpath=/p/%d\n", topic, part * 820 + count }'
+		  sleep 0.2
+	  done
+	  printf 'publish	filechooser/answer	topic=%s	paths=4100\n' "$overflow"; } |
+		timeout 5 socat -t1 - UNIX-CONNECT:"$SOCK" >/dev/null 2>&1
+	if [ "$(reply_of mismatch)" = "$FAILED" ] && [ "$(reply_of relative)" = "$FAILED" ] &&
+	   [ "$(reply_of overflow)" = "$FAILED" ] && grep -q 'over 4096 paths' "$B/err" &&
+	   grep -q 'path= is not absolute' "$B/err"; then
+		passed "a count mismatch, a relative path and too many paths each reply 2"
+	else
+		failed "a bad answer did not reply 2 ($(reply_of mismatch); $(reply_of relative); $(reply_of overflow))"
 	fi
 
 	# A real item needs a D-Bus server; tray_item.py is one, on PyGObject.

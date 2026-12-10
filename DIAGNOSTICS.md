@@ -83,12 +83,14 @@ polls into one command.
 
 ## E-name — kippbus could not take its name
 
-From `kippbus tray` the tray stays empty, and from `kippbus notify` no
-notification reaches the panel. Nothing else is affected.
+From `kippbus tray` the tray stays empty, from `kippbus notify` no
+notification reaches the panel, and from `kippbus filechooser` no file dialog
+reaches a picker. Nothing else is affected.
 
 *This one you can usually fix.* Some other program owns the name — for the
 tray a shell like Quickshell, waybar with its own watcher, or a second kippbus;
-for notifications dunst, mako or a desktop shell. Stop it and restart kippsrv.
+for notifications dunst, mako or a desktop shell; for file dialogs a second
+kippbus. Stop it and restart kippsrv.
 For the tray, restart every application with a tray icon too: an application
 looks for the watcher once, at its own startup, and never again.
 

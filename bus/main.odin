@@ -5,6 +5,7 @@
 //                                        each matching signal as JSON
 //   kippbus tray [<name>]                owns the StatusNotifierWatcher
 //   kippbus notify [<name>]              owns org.freedesktop.Notifications
+//   kippbus filechooser [<name>]         owns the FileChooser portal backend
 //
 // <name> owns a different name, for testing beside a live one.
 package kippbus
@@ -44,10 +45,11 @@ main :: proc() {
 	handlers: Handlers
 	started: bool
 	switch os.args[1] {
-	case "match":  handlers, started = match_start(arguments)
-	case "tray":   handlers, started = tray_start(arguments)
-	case "notify": handlers, started = notify_start(arguments)
-	case:          usage()
+	case "match":       handlers, started = match_start(arguments)
+	case "tray":        handlers, started = tray_start(arguments)
+	case "notify":      handlers, started = notify_start(arguments)
+	case "filechooser": handlers, started = filechooser_start(arguments)
+	case:               usage()
 	}
 	if !started do os.exit(1)
 	os.exit(run(handlers))
@@ -55,7 +57,7 @@ main :: proc() {
 
 @(private = "file")
 usage :: proc() -> ! {
-	fmt.eprintln("usage: kippbus match [--system] [--names <namespace> [--each <call>]] <rule>... | tray [<name>] | notify [<name>] | --license | --readme")
+	fmt.eprintln("usage: kippbus match [--system] [--names <namespace> [--each <call>]] <rule>... | tray [<name>] | notify [<name>] | filechooser [<name>] | --license | --readme")
 	os.exit(2)
 }
 

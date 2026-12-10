@@ -7,6 +7,7 @@ import "core:strings"
 
 Bus :: struct {}
 Bus_Message :: struct {}
+Bus_Slot :: struct {}
 
 // basu: sd-bus without systemd, built by download-deps.sh and linked in.
 foreign import sdbus "system:basu"
@@ -26,6 +27,9 @@ foreign sdbus {
 	// _strv, not the varargs form: see bus_message_new_method_return.
 	bus_emit_properties_changed_strv :: proc(bus: ^Bus, path, interface: cstring, names: [^]cstring) -> c.int ---
 
+	bus_slot_unref                   :: proc(slot: ^Bus_Slot) -> ^Bus_Slot ---
+
+	bus_message_ref                  :: proc(message: ^Bus_Message) -> ^Bus_Message ---
 	bus_message_unref                :: proc(message: ^Bus_Message) -> ^Bus_Message ---
 	bus_message_get_path             :: proc(message: ^Bus_Message) -> cstring ---
 	bus_message_get_interface        :: proc(message: ^Bus_Message) -> cstring ---

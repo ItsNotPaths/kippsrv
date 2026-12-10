@@ -84,7 +84,7 @@ restart it after a change.
 
 ### What ships
 
-<!-- howto: shipped ships included bundled list default sources topics needs on off enable enabled disabled audio-pw.lua audio pipewire pulseaudio pactl sink volume sound backlight-brightnessctl.lua backlight brightness brightnessctl bt-bluez.lua bluetooth bluez headphones media-mpris.lua mpris media music player spotify firefox net-nm.lua network networkmanager nmcli wifi tray-snw.lua tray systray notify-fdo.lua notifications notification notify daemon wm-hypr.lua hyprland hypr wm-sway.lua sway i3 wm-dwl.lua dwl window manager wm power-upower.lua power battery upower -->
+<!-- howto: shipped ships included bundled list default sources topics needs on off enable enabled disabled audio-pw.lua audio pipewire pulseaudio pactl sink volume sound backlight-brightnessctl.lua backlight brightness brightnessctl bt-bluez.lua bluetooth bluez headphones media-mpris.lua mpris media music player spotify firefox net-nm.lua network networkmanager nmcli wifi tray-snw.lua tray systray notify-fdo.lua notifications notification notify daemon filechooser-fdo.lua file chooser dialog portal picker wm-hypr.lua hyprland hypr wm-sway.lua sway i3 wm-dwl.lua dwl window manager wm power-upower.lua power battery upower -->
 
 | File | Topics | Needs | On |
 | --- | --- | --- | --- |
@@ -95,6 +95,7 @@ restart it after a change.
 | `net-nm.lua` | `net/<uuid>` | `nmcli` (NetworkManager) | yes |
 | `tray-snw.lua` | `tray/<item>` | nothing; kippbus becomes the tray watcher | yes |
 | `notify-fdo.lua` | `notif/<id>` | no other notification daemon running | no |
+| `filechooser-fdo.lua` | `filechooser/kippbus/<ref>` | a picker that answers `filechooser/ask`, and xdg-desktop-portal set to use kippbus for FileChooser | yes |
 | `wm-hypr.lua` | `focus`, `mode`, `tags/...`, `tag/...`, `layout/...`, `title/...`, `app/...` | Hyprland | no |
 | `wm-sway.lua` | the same | sway or i3 | no |
 | `wm-dwl.lua` | the same | dwl | no |
@@ -486,7 +487,7 @@ topic. A will is how a program says it is gone.
 
 ## 8. D-Bus sources
 
-<!-- howto: kippbus d-bus dbus bus usage commands command match tray notify system session --system --names --each name testing test live -->
+<!-- howto: kippbus d-bus dbus bus usage commands command match tray notify filechooser system session --system --names --each name testing test live -->
 
 kippsrv does not speak D-Bus. `kippbus` does, and a source file runs it like
 any other command:
@@ -495,10 +496,11 @@ any other command:
 kippbus match [--system] [--names <namespace> [--each <call>]] <rule>...
 kippbus tray [<name>]
 kippbus notify [<name>]
+kippbus filechooser [<name>]
 ```
 
-`<name>` makes tray or notify own a different bus name, for testing beside a
-live one.
+`<name>` makes tray, notify or filechooser own a different bus name, for
+testing beside a live one.
 
 ### `kippbus match`
 
@@ -646,6 +648,41 @@ publish	notif/request	action=read
 ```
 
 `action=read` marks everything live as `read=1`.
+
+### `kippbus filechooser`
+
+<!-- howto: filechooser file chooser dialog open save folder picker portal xdg-desktop-portal org.freedesktop.impl.portal.filechooser openfile savefile request close filter filters globs mimes filechooser/ask filechooser/path filechooser/answer filechooser/cancel uris kippbus.portal portals.conf -->
+
+`kippbus filechooser` owns `org.freedesktop.impl.portal.desktop.kippbus` and
+is a FileChooser backend for xdg-desktop-portal. It runs no program: each
+OpenFile or SaveFile call becomes facts and an ask, for whatever picker
+subscribes. `kippbus.portal`, installed under
+`share/xdg-desktop-portal/portals`, names it; a `portals.conf` that sets
+`org.freedesktop.impl.portal.FileChooser=kippbus` picks it. Each call is
+
+```
+retain	filechooser/kippbus/<ref>/filter/<n>	name=	globs=	mimes=
+retain	filechooser/kippbus/<ref>	kind=open|open-folder|save	multiple=1	filter=<n>	name=	folder=	parent=	title=
+publish	filechooser/ask	topic=filechooser/kippbus/<ref>
+```
+
+`<ref>` is kippbus's pid and a count, so a restarted kippbus never reuses one.
+Only `kind=` is always there; a field with nothing to say, or a value a line
+cannot carry, is left out. `globs=` and `mimes=` are space separated.
+`filter=` is the filter the application chose. `name=` and `folder=` are the
+suggested file name and folder, and `parent=` is the Wayland handle of the
+application's window. It takes:
+
+```
+publish	filechooser/path	topic=filechooser/kippbus/<ref>	path=/abs/path
+publish	filechooser/answer	topic=filechooser/kippbus/<ref>	paths=<count>
+publish	filechooser/cancel	topic=filechooser/kippbus/<ref>
+```
+
+Send each chosen path, in order, then the answer with how many were sent. A
+count that differs, a relative path or more than 4096 paths fails the dialog.
+Either way the facts of that call are deleted. An application that gives up
+deletes them too.
 
 ## 9. When something is wrong
 
