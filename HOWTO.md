@@ -33,11 +33,12 @@ build/kippsrv --install
 
 `kippsrv --install` puts `kippsrv` and `kippbus` in `~/.local/bin`, and writes
 the shipped source files, which are built into the binary, to
-`~/.local/share/kippsrv/sources.d/`. Running it again replaces both, so it is
-also how to update. `kippsrv --version` says which build you have.
+`~/.local/share/kippsrv/sources.d/`. It also writes the icon, `kippsrv.svg`, to
+`~/.local/share/icons/hicolor/scalable/apps/`. Running it again replaces all of
+them, so it is also how to update. `kippsrv --version` says which build you have.
 
 `kippsrv --uninstall` removes every file of kippsrv: both binaries, the
-shipped source files, your own in `~/.config/kippsrv`, the state file, and a
+shipped source files, the icon, your own in `~/.config/kippsrv`, the state file, and a
 system install under `$XDG_DATA_DIRS` (that one needs sudo). It refuses while
 kippsrv runs.
 

@@ -93,6 +93,7 @@ if [ "$public" = 0 ]; then
 			target="${DESTDIR:-}${PREFIX-/usr/local}"
 			install -Dm755 -t "$target/bin" "$out/kippsrv" "$out/kippbus"
 			install -Dm644 -t "$target/share/kippsrv/sources.d" sources.d/*.lua
+			install -Dm644 -t "$target/share/icons/hicolor/scalable/apps" assets/kippsrv.svg
 			install -Dm644 -t "$target/share/xdg-desktop-portal/portals" kippbus.portal ;;
 	esac
 	exit 0

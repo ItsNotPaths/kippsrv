@@ -1,4 +1,4 @@
-# kippsrv
+# <img src="assets/kippsrv.svg" width="64" align="center" alt="the kippsrv ferret"> kippsrv
 
 Desktop state on one socket.
 
@@ -38,7 +38,7 @@ gperf (for basu, below).
 ```sh
 ./download-deps.sh       # once: checks the tools, builds basu into vendor/
 ./build.sh               # kippsrv and kippbus into build/
-build/kippsrv --install  # both into ~/.local/bin, the shipped source files into ~/.local/share
+build/kippsrv --install  # both into ~/.local/bin, the shipped source files and icon into ~/.local/share
 kippsrv                  # stays in the foreground; start it from your session's autostart
 ```
 
@@ -73,6 +73,7 @@ explains every message with a code in brackets.
 | `src/main.odin` | load the source files, serve, run |
 | `bus/` | kippbus, the one D-Bus program, run by kippsrv as a source |
 | `sources.d/` | the shipped source files, in their installed layout |
+| `assets/` | the icon |
 
 ## Design notes
 

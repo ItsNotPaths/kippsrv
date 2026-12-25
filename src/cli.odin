@@ -15,9 +15,9 @@ USAGE :: `usage: kippsrv [command]
   (none)            run: serve the socket and every source file
   --check           load the source files, list each source and its claim, and exit
   --install         install kippsrv and kippbus in ~/.local/bin, and the shipped
-                    source files in ~/.local/share/kippsrv/sources.d
+                    source files and the icon in ~/.local/share
   --uninstall       remove every file of kippsrv: both binaries, the shipped source
-                    files, yours in ~/.config/kippsrv, and the socket and state file
+                    files, the icon, yours in ~/.config/kippsrv, and the socket and state file
   --readme          print the README
   --license         print kippsrv's license, and those of what it has built in
   howto             print the HOWTO

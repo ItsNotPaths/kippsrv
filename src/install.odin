@@ -1,6 +1,6 @@
 // `kippsrv --install` and `--uninstall`. A user install: both binaries in
-// ~/.local/bin, and the shipped source files, built into this binary,
-// unfurled into $XDG_DATA_HOME/kippsrv/sources.d.
+// ~/.local/bin, and the shipped source files and the icon, built into this
+// binary, unfurled into $XDG_DATA_HOME.
 package kippsrv
 
 import "core:fmt"
@@ -9,6 +9,11 @@ import "core:path/filepath"
 import "core:strings"
 
 shipped_sources := #load_directory("../sources.d")
+
+@(private = "file")
+ICON :: #load("../assets/kippsrv.svg")
+@(private = "file")
+ICON_FOLDER :: "icons/hicolor/scalable/apps"
 
 @(private = "file")
 user_bin :: proc() -> string {
@@ -31,8 +36,9 @@ install :: proc() -> int {
 
 	bin := user_bin()
 	sources := fmt.tprintf("%s/kippsrv/sources.d", data_home())
+	icons := fmt.tprintf("%s/%s", data_home(), ICON_FOLDER)
 	_ = os.remove_all(sources)
-	for folder in ([]string{bin, sources}) {
+	for folder in ([]string{bin, sources, icons}) {
 		if err := os.make_directory_all(folder); err != nil && !os.is_dir(folder) {
 			fmt.eprintfln("kippsrv: cannot create %s (%v).", folder, err)
 			return 1
@@ -57,13 +63,20 @@ install :: proc() -> int {
 	}
 	fmt.printfln("  %s, %d source files", sources, len(shipped_sources))
 
+	icon := fmt.tprintf("%s/kippsrv.svg", icons)
+	if err := os.write_entire_file(icon, ICON); err != nil {
+		fmt.eprintfln("kippsrv: cannot write %s (%v).", icon, err)
+		return 1
+	}
+	fmt.printfln("  %s", icon)
+
 	if !on_path(bin) do fmt.printfln("  %s is not on your PATH. Add it:\n    export PATH=\"%s:$PATH\"", bin, bin)
 	fmt.println("installed. To change a source file, copy it into ~/.config/kippsrv/sources.d and edit the copy.")
 	return 0
 }
 
 // Every file of kippsrv it can find: both binaries, the source files, the
-// user's own source files, the portal file, and the socket and state file. That includes a
+// user's own source files, the icon, the portal file, and the socket and state file. That includes a
 // system install under each of XDG_DATA_DIRS, which needs the rights to
 // remove it.
 uninstall :: proc() -> int {
@@ -76,12 +89,14 @@ uninstall :: proc() -> int {
 	paths := make([dynamic]string, context.temp_allocator)
 	append(&paths, fmt.tprintf("%s/kippsrv", user_bin()), fmt.tprintf("%s/kippbus", user_bin()))
 	append(&paths, fmt.tprintf("%s/kippsrv", data_home()), fmt.tprintf("%s/kippsrv", config_home()))
+	append(&paths, fmt.tprintf("%s/%s/kippsrv.svg", data_home(), ICON_FOLDER))
 	append(&paths, socket, fmt.tprintf("%s/kippsrv.state", filepath.dir(socket)))
 	for folder in data_dirs() {
 		if !strings.has_suffix(folder, "/share") do continue
 		prefix := strings.trim_suffix(folder, "/share")
 		append(&paths, fmt.tprintf("%s/kippsrv", folder))
 		append(&paths, fmt.tprintf("%s/xdg-desktop-portal/portals/kippbus.portal", folder))
+		append(&paths, fmt.tprintf("%s/%s/kippsrv.svg", folder, ICON_FOLDER))
 		append(&paths, fmt.tprintf("%s/bin/kippsrv", prefix), fmt.tprintf("%s/bin/kippbus", prefix))
 	}
 
