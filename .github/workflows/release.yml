@@ -58,7 +58,8 @@ jobs:
       - name: musl's copyright
         run: |
           version=$(apk info -e -v musl | sed 's/^musl-\([0-9.]*\)-.*/\1/')
-          wget -qO /tmp/musl-COPYRIGHT "https://git.musl-libc.org/cgit/musl/plain/COPYRIGHT?h=v$version"
+          wget -qO- "https://musl.libc.org/releases/musl-$version.tar.gz" |
+              tar -xzO "musl-$version/COPYRIGHT" >/tmp/musl-COPYRIGHT
           grep -q "musl as a whole is licensed under the following standard MIT license" /tmp/musl-COPYRIGHT
           echo "MUSL_COPYRIGHT=/tmp/musl-COPYRIGHT" >> "$GITHUB_ENV"
 
