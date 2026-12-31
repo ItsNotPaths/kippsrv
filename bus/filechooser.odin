@@ -29,7 +29,6 @@ FILECHOOSER_TOPIC     :: "filechooser/kippbus/"
 MAX_REQUESTS :: 16     // live at once; each holds facts in kippsrv's store
 MAX_FILTERS  :: 64
 MAX_PATHS    :: 4096   // collected for one request
-LINE_LIMIT   :: 1023   // kipp's 1024 bytes, the newline included
 
 // The portal's response codes.
 RESPONSE_SUCCESS   :: u32(0)
@@ -78,12 +77,6 @@ File_Request :: struct {
 @(private = "file") request_vtable: [3]Vtable
 
 // ------------------------------------------------------------ the options
-
-@(private = "file")
-carriable :: proc(text: string) -> bool {
-	for index in 0 ..< len(text) do if text[index] < 0x20 || text[index] == 0x7f do return false
-	return true
-}
 
 // The type a variant holds, written as its signature.
 @(private = "file")
@@ -204,15 +197,6 @@ read_options :: proc(message: ^Bus_Message, kind_save: bool) -> (options: Choose
 }
 
 // ------------------------------------------------------------- the facts
-
-// Left out, never mangled, when it holds a control byte or would pass the line limit.
-@(private = "file")
-add_fitting :: proc(builder: ^strings.Builder, key, value: string) -> bool {
-	if value == "" || !carriable(value) do return false
-	if strings.builder_len(builder^) + len(key) + len(value) + 2 > LINE_LIMIT do return false
-	add_field(builder, key, value)
-	return true
-}
 
 // Space separated, so a pattern holding a space cannot be carried.
 @(private = "file")

@@ -1,0 +1,5 @@
+-- "Show in folder". kippbus filemanager owns org.freedesktop.FileManager1 and
+-- publishes filemanager/show and filemanager/open itself, so this file has no
+-- feed and no request. bus/filemanager.odin lists the fields.
+-- Off: with no program that takes those topics, the button would do nothing.
+--source { name = "filemanager", exec = "kippbus filemanager" }

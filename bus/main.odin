@@ -6,6 +6,7 @@
 //   kippbus tray [<name>]                owns the StatusNotifierWatcher
 //   kippbus notify [<name>]              owns org.freedesktop.Notifications
 //   kippbus filechooser [<name>]         owns the FileChooser portal backend
+//   kippbus filemanager [<name>]         owns org.freedesktop.FileManager1
 //
 // <name> owns a different name, for testing beside a live one.
 package kippbus
@@ -16,7 +17,8 @@ import "core:os"
 import "core:strings"
 import "core:sys/posix"
 
-MAX_INPUT :: 64 * 1024   // input with no newline must not grow without end
+MAX_INPUT  :: 64 * 1024   // input with no newline must not grow without end
+LINE_LIMIT :: 1023        // kipp's 1024 bytes, the newline included
 
 connection: ^Bus
 callback_context: runtime.Context   // a C callback has no Odin context of its own
@@ -49,6 +51,7 @@ main :: proc() {
 	case "tray":        handlers, started = tray_start(arguments)
 	case "notify":      handlers, started = notify_start(arguments)
 	case "filechooser": handlers, started = filechooser_start(arguments)
+	case "filemanager": handlers, started = filemanager_start(arguments)
 	case:               usage()
 	}
 	if !started do os.exit(1)
@@ -57,7 +60,7 @@ main :: proc() {
 
 @(private = "file")
 usage :: proc() -> ! {
-	fmt.eprintln("usage: kippbus match [--system] [--names <namespace> [--each <call>]] <rule>... | tray [<name>] | notify [<name>] | filechooser [<name>] | --license | --readme")
+	fmt.eprintln("usage: kippbus match [--system] [--names <namespace> [--each <call>]] <rule>... | tray [<name>] | notify [<name>] | filechooser [<name>] | filemanager [<name>] | --license | --readme")
 	os.exit(2)
 }
 
@@ -161,6 +164,19 @@ add_field :: proc(builder: ^strings.Builder, key, value: string) {
 	strings.write_string(builder, key)
 	strings.write_byte(builder, '=')
 	write_clean(builder, value)
+}
+
+carriable :: proc(text: string) -> bool {
+	for index in 0 ..< len(text) do if text[index] < 0x20 || text[index] == 0x7f do return false
+	return true
+}
+
+// Left out, never mangled, when it holds a control byte or would pass the line limit.
+add_fitting :: proc(builder: ^strings.Builder, key, value: string) -> bool {
+	if value == "" || !carriable(value) do return false
+	if strings.builder_len(builder^) + len(key) + len(value) + 2 > LINE_LIMIT do return false
+	add_field(builder, key, value)
+	return true
 }
 
 // The key=value fields of a kipp line, past the verb and the topic.

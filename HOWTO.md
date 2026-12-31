@@ -85,7 +85,7 @@ restart it after a change.
 
 ### What ships
 
-<!-- howto: shipped ships included bundled list default sources topics needs on off enable enabled disabled audio-pw.lua audio pipewire pulseaudio pactl sink volume sound backlight-brightnessctl.lua backlight brightness brightnessctl bt-bluez.lua bluetooth bluez headphones media-mpris.lua mpris media music player spotify firefox net-nm.lua network networkmanager nmcli wifi tray-snw.lua tray systray notify-fdo.lua notifications notification notify daemon filechooser-fdo.lua file chooser dialog portal picker wm-hypr.lua hyprland hypr wm-sway.lua sway i3 wm-dwl.lua dwl window manager wm power-upower.lua power battery upower -->
+<!-- howto: shipped ships included bundled list default sources topics needs on off enable enabled disabled audio-pw.lua audio pipewire pulseaudio pactl sink volume sound backlight-brightnessctl.lua backlight brightness brightnessctl bt-bluez.lua bluetooth bluez headphones media-mpris.lua mpris media music player spotify firefox net-nm.lua network networkmanager nmcli wifi tray-snw.lua tray systray notify-fdo.lua notifications notification notify daemon filechooser-fdo.lua file chooser dialog portal picker filemanager-fdo.lua file manager show in folder wm-hypr.lua hyprland hypr wm-sway.lua sway i3 wm-dwl.lua dwl window manager wm power-upower.lua power battery upower -->
 
 | File | Topics | Needs | On |
 | --- | --- | --- | --- |
@@ -97,6 +97,7 @@ restart it after a change.
 | `tray-snw.lua` | `tray/<item>` | nothing; kippbus becomes the tray watcher | yes |
 | `notify-fdo.lua` | `notif/<id>` | no other notification daemon running | no |
 | `filechooser-fdo.lua` | `filechooser/kippbus/<ref>` | a picker that answers `filechooser/ask`, and xdg-desktop-portal set to use kippbus for FileChooser | yes |
+| `filemanager-fdo.lua` | none; it publishes `filemanager/show` and `filemanager/open` | a file manager that takes them | no |
 | `wm-hypr.lua` | `focus`, `mode`, `tags/...`, `tag/...`, `layout/...`, `title/...`, `app/...` | Hyprland | no |
 | `wm-sway.lua` | the same | sway or i3 | no |
 | `wm-dwl.lua` | the same | dwl | no |
@@ -105,7 +106,8 @@ restart it after a change.
 The window manager files are off because only one of them fits your session.
 Copy that one and uncomment its sources. `notify-fdo.lua` is off because only
 one program can be the notification daemon: turn it on only when no other one
-runs.
+runs. `filemanager-fdo.lua` is off because "show in folder" does nothing until
+a file manager takes its topics.
 
 <!-- howto: missing command not installed offline down fail failed fails source sources carry on fields field topic topics subscribe -->
 
@@ -488,7 +490,7 @@ topic. A will is how a program says it is gone.
 
 ## 8. D-Bus sources
 
-<!-- howto: kippbus d-bus dbus bus usage commands command match tray notify filechooser system session --system --names --each name testing test live -->
+<!-- howto: kippbus d-bus dbus bus usage commands command match tray notify filechooser filemanager system session --system --names --each name testing test live -->
 
 kippsrv does not speak D-Bus. `kippbus` does, and a source file runs it like
 any other command:
@@ -498,9 +500,10 @@ kippbus match [--system] [--names <namespace> [--each <call>]] <rule>...
 kippbus tray [<name>]
 kippbus notify [<name>]
 kippbus filechooser [<name>]
+kippbus filemanager [<name>]
 ```
 
-`<name>` makes tray, notify or filechooser own a different bus name, for
+`<name>` makes tray, notify, filechooser or filemanager own a different bus name, for
 testing beside a live one.
 
 ### `kippbus match`
@@ -684,6 +687,33 @@ Send each chosen path, in order, then the answer with how many were sent. A
 count that differs, a relative path or more than 4096 paths fails the dialog.
 Either way the facts of that call are deleted. An application that gives up
 deletes them too.
+
+### `kippbus filemanager`
+
+<!-- howto: filemanager file manager show in folder reveal open containing downloads browser firefox org.freedesktop.filemanager1 filemanager1 showitems showfolders showitemproperties filemanager/show filemanager/open -->
+
+`kippbus filemanager` owns `org.freedesktop.FileManager1`, which a browser
+calls when you click "show in folder". It runs no program and keeps no facts.
+Each call becomes
+
+```
+publish	filemanager/show	path=/abs/path
+publish	filemanager/open	path=/abs/path
+```
+
+`show` means open the folder that holds the path, with the path picked out;
+`open` means open the folder itself. ShowItems and ShowItemProperties give
+`show`, ShowFolders gives `open`. Files of one folder give one line, for the
+first of them, and one call gives at most 16 lines. A call with no local path
+gets an error, so the caller can use its own fallback.
+
+A source that takes both topics starts the file manager:
+
+```lua
+source { name = "files", takes = { "filemanager/show", "filemanager/open" },
+         exec = [[while IFS= read -r path; do (my-files "$path" &); done]] }
+function request(message) return message.payload.path .. "\n" end
+```
 
 ## 9. When something is wrong
 

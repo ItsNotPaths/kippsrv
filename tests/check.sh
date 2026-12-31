@@ -232,6 +232,9 @@ EOF2
          takes = { \"filechooser/path\", \"filechooser/answer\", \"filechooser/cancel\" } }" \
 		> "$SOURCES/filechooser-fdo.lua"
 
+	MANAGER=org.kippsrv.CheckManager.p$$
+	echo "source { name = \"filemanager\", exec = \"kippbus filemanager $MANAGER\" }" > "$SOURCES/filemanager.lua"
+
 	# A name already on the bus at start is called with --each, and one that
 	# leaves takes its fact with it.
 	NAMES=org.kippsrv.CheckNames.p$$
@@ -333,6 +336,28 @@ EOF2
 		echo "ok    closing one drops its fact"
 	else
 		echo "FAIL  the closed notification is still a fact"
+		FAILS=$((FAILS + 1))
+	fi
+
+	# The file manager. A call becomes one line per folder.
+	{ printf 'connect	watch\nsubscribe	filemanager/*\n'; sleep 30; } 2>/dev/null |
+		socat -t1 - UNIX-CONNECT:"$SOCK" > "$B/shown" 2>/dev/null &
+	SERVERS="$SERVERS $!"
+	sleep 0.2
+	manage() {
+		gdbus call --session --timeout 5 --dest "$MANAGER" --object-path /org/freedesktop/FileManager1 \
+			--method "org.freedesktop.FileManager1.$1" "$2" "''" >/dev/null 2>&1
+	}
+	if manage ShowItems "['file:///tmp/a%20b/100%25.txt', 'file:///tmp/a%20b/other', 'file://localhost/srv/x']" &&
+	   manage ShowFolders "['file:///tmp/a%20b/']" &&
+	   ! manage ShowItems "['https://example.org/x', 'file://elsewhere/x', 'file:///a%0Ab']" &&
+	   sleep 0.4 &&
+	   [ "$(grep '^publish' "$B/shown")" = "publish	filemanager/show	path=/tmp/a b/100%.txt
+publish	filemanager/show	path=/srv/x
+publish	filemanager/open	path=/tmp/a b" ]; then
+		echo "ok    show in folder is one line per folder, and nothing local is an error"
+	else
+		echo "FAIL  show in folder ($(cat "$B/shown"))"
 		FAILS=$((FAILS + 1))
 	fi
 
